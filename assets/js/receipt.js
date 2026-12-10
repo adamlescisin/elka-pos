@@ -67,7 +67,8 @@ function eetBlock(eet, offline) {
   rows.push('Evidence tržeb – EET 2.0');
   if (eet.unit) rows.push(`Evid. jednotka: ${esc(eet.unit)} · Pokladna: ${esc(eet.register)}`);
   if (eet.porad) rows.push(`Pořadové číslo: ${esc(eet.porad)}`);
-  if (eet.status === 'sent' && eet.code) rows.push(`Kód potvrzení: <span style="word-break:break-all">${esc(eet.code)}</span>`);
+  if (eet.status === 'sent' && eet.code && eet.mode === 'production') rows.push(`Kód potvrzení: <span style="word-break:break-all">${esc(eet.code)}</span>`);
+  else if ((eet.status === 'sent' && eet.mode !== 'production') || eet.status === 'test') rows.push('Testovací režim – tržba nebyla evidována');
   else if (eet.status === 'verify') rows.push('Ověřovací režim – tržba nebyla evidována');
   else if (offline || eet.status === 'pending' || eet.status === 'error') rows.push('Tržba bude evidována dodatečně (do 48 h).');
   return `<hr><div class="small">${rows.join('<br>')}</div>`;

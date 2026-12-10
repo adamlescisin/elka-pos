@@ -40,7 +40,7 @@ class Elka_Pos_Admin {
 			return;
 		}
 		$eet = Elka_Pos_Eet::status_for( $order );
-		$labels = array( 'off' => 'neevidováno', 'pending' => 'čeká na odeslání', 'sent' => 'evidováno', 'verify' => 'ověřovací režim', 'error' => 'chyba' );
+		$labels = array( 'off' => 'neevidováno', 'pending' => 'čeká na odeslání', 'sent' => 'evidováno', 'verify' => 'ověřovací režim', 'test' => 'test (neevidováno)', 'error' => 'chyba' );
 		echo '<p><strong>Platba:</strong> ' . esc_html( $order->get_payment_method_title() ) . '<br>';
 		echo '<strong>Pokladna:</strong> ' . esc_html( $order->get_meta( '_elka_pos_register' ) ) . '<br>';
 		echo '<strong>EET:</strong> ' . esc_html( isset( $labels[ $eet['status'] ] ) ? $labels[ $eet['status'] ] : $eet['status'] );

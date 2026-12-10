@@ -119,6 +119,10 @@ class Elka_Pos_Eet {
 	 * @param array             $data porad_cis, dat_trzby, celk_trzba.
 	 */
 	private static function queue( $obj, array $data ) {
+		// A double-fired hook must never turn an already reported sale back into "pending".
+		if ( in_array( $obj->get_meta( '_elka_eet_status' ), array( 'sent', 'verify', 'test' ), true ) ) {
+			return;
+		}
 		$s    = Elka_Pos_Settings::all();
 		$body = array(
 			'eic_popl'    => strtoupper( trim( $s['eet_eic'] ) ),
@@ -176,11 +180,27 @@ class Elka_Pos_Eet {
 	 */
 	public static function send( $obj ) {
 		$body = $obj->get_meta( '_elka_eet_body' );
-		if ( ! is_array( $body ) || 'sent' === $obj->get_meta( '_elka_eet_status' ) ) {
+		if ( ! is_array( $body ) || in_array( $obj->get_meta( '_elka_eet_status' ), array( 'sent', 'verify', 'test' ), true ) ) {
 			return self::status_for( $obj );
 		}
+
+		// Never mix environments: a sale queued in one environment is only sent to that one.
+		$queued_mode  = (string) $obj->get_meta( '_elka_eet_mode' );
+		$current_mode = (string) Elka_Pos_Settings::get( 'eet_mode' );
+		if ( '' !== $queued_mode && $queued_mode !== $current_mode ) {
+			if ( 'playground' === $queued_mode ) {
+				// Test sale: must never reach production. Close it.
+				$obj->update_meta_data( '_elka_eet_status', 'test' );
+				$obj->update_meta_data( '_elka_eet_error', 'Testovací tržba (Playground) – do produkce se neodesílá.' );
+				$obj->save();
+			}
+			// A production sale stays pending until the mode is production again.
+			return self::status_for( $obj );
+		}
+
 		$attempts = (int) $obj->get_meta( '_elka_eet_attempts' );
-		$result   = self::transmit( $body, 0 === $attempts, Elka_Pos_Settings::is( 'eet_verify_only' ) );
+		$verify   = Elka_Pos_Settings::is( 'eet_verify_only' );
+		$result   = self::transmit( $body, 0 === $attempts, $verify );
 
 		$obj->update_meta_data( '_elka_eet_attempts', $attempts + 1 );
 		$obj->update_meta_data( '_elka_eet_last_try', current_time( 'mysql' ) );
@@ -400,7 +420,7 @@ class Elka_Pos_Eet {
 		if ( is_wp_error( $response ) ) {
 			return array( 'result' => 'failed', 'code' => '', 'warnings' => array(), 'error' => 'Spojení s EET selhalo: ' . $response->get_error_message(), 'raw' => '' );
 		}
-		return self::parse_response( wp_remote_retrieve_body( $response ), wp_remote_retrieve_response_code( $response ) );
+		return self::parse_response( wp_remote_retrieve_body( $response ), wp_remote_retrieve_response_code( $response ), $verify );
 	}
 
 	/**
@@ -408,8 +428,9 @@ class Elka_Pos_Eet {
 	 *
 	 * @param string $raw  Response body.
 	 * @param int    $http HTTP status.
+	 * @param bool   $verify Message was sent in verification mode (overeni).
 	 */
-	public static function parse_response( $raw, $http = 200 ) {
+	public static function parse_response( $raw, $http = 200, $verify = false ) {
 		$out = array( 'result' => 'failed', 'code' => '', 'warnings' => array(), 'error' => '', 'raw' => substr( (string) $raw, 0, 4000 ) );
 		if ( ! $raw ) {
 			$out['error'] = 'Prázdná odpověď (HTTP ' . (int) $http . ').';
@@ -430,6 +451,11 @@ class Elka_Pos_Eet {
 		$chyba = $xp->query( '//*[local-name()="Chyba"]' )->item( 0 );
 		if ( $chyba ) {
 			$code = $chyba->getAttribute( 'kod' );
+			// Verification mode: a valid message is answered with Chyba kod="0" (no POK, unsigned).
+			if ( $verify && '0' === trim( $code ) ) {
+				$out['result'] = 'ok';
+				return $out;
+			}
 			$out['error']  = trim( 'Chyba ' . $code . ': ' . $chyba->textContent );
 			// Negative/system codes are temporary; positive codes mean the message is invalid.
 			$out['result'] = ( '' !== $code && (int) $code > 0 ) ? 'rejected' : 'failed';
