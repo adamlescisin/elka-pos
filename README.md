@@ -9,7 +9,7 @@ Pokladna běží na adrese **`/kasa/`** (lze změnit v nastavení). Prodeje jsou
 - Katalog s kategoriemi, hledáním a skladem; varianty a velikosti (klik na velikost = do košíku), ruční položky
 - Zákaznice: host, hledání (jméno, e-mail, telefon, klubová karta), založení nové, přihlášení do ELKA Klubu, body a vouchery
 - Slevy na položku i nákup (% / Kč), kupóny WooCommerce
-- Platby: hotově (vrácení, zaokrouhlení), QR platba (SPAYD), karta přes terminál SumUp
+- Platby: hotově (vrácení, zaokrouhlení), QR platba (SPAYD), karta přes terminál SumUp, převodem/dobírkou (platba později)
 - Tisk účtenek 80 mm, kopie, doklad o vrácení; e-mailový doklad přes šablonu z e-mailového builderu XStore
 - Vratky (sklad, body, storno EET)
 - Offline režim (IndexedDB + service worker, fronta prodejů)

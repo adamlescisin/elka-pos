@@ -117,6 +117,8 @@ class Elka_Pos_Admin {
 					self::text( 'qr_message', 'Zpráva pro příjemce', $s );
 					self::check( 'pay_card', 'Platební karta', $s );
 					self::text( 'card_label', 'Název platby kartou', $s, 'Terminál SumUp je samostatný – na pokladně se platba jen potvrdí.' );
+					self::check( 'pay_transfer', 'Převodem/dobírkou', $s, 'Objednávka se uloží jako nezaplacená, neeviduje se v EET a body ELKA Klubu se připíší až po dokončení objednávky.' );
+					self::select( 'transfer_status', 'Stav objednávky u převodu/dobírky', $s, array( 'on-hold' => 'Čeká na platbu', 'processing' => 'Zpracovává se' ) );
 					self::select( 'order_status', 'Stav objednávky po prodeji', $s, array( 'completed' => 'Dokončeno', 'processing' => 'Zpracovává se' ) );
 					self::select( 'email_type', 'E-mailový doklad', $s, array( 'completed' => 'E-mail „Dokončená objednávka“', 'invoice' => 'E-mail „Faktura / detail objednávky“' ), 'Šablonu i vzhled řídí WooCommerce → Nastavení → E-maily. Plugin WooCommerce PDF Invoices připojí PDF fakturu, pokud ji má pro zvolený e-mail zapnutou.' );
 					$tpls = Elka_Pos_Orders::email_templates();
@@ -280,9 +282,9 @@ class Elka_Pos_Admin {
 				'int'   => array( 'receipt_copies' ),
 			),
 			'payment' => array(
-				'text'  => array( 'qr_iban', 'qr_message', 'card_label', 'order_status', 'email_type' ),
+				'text'  => array( 'qr_iban', 'qr_message', 'card_label', 'transfer_status', 'order_status', 'email_type' ),
 				'area'  => array(),
-				'check' => array( 'pay_cash', 'cash_rounding', 'pay_qr', 'pay_card', 'email_default', 'offline_enabled' ),
+				'check' => array( 'pay_cash', 'cash_rounding', 'pay_qr', 'pay_card', 'pay_transfer', 'email_default', 'offline_enabled' ),
 				'int'   => array( 'sync_minutes' ),
 			),
 			'eet'     => array(

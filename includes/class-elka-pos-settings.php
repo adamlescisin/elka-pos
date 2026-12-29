@@ -36,6 +36,8 @@ class Elka_Pos_Settings {
 			'pay_qr'            => 'yes',
 			'pay_card'          => 'yes',
 			'card_label'        => 'Kartou (SumUp)',
+			'pay_transfer'      => 'yes',      // Bank transfer / cash on delivery – paid later.
+			'transfer_status'   => 'on-hold',  // on-hold | processing.
 			'cash_rounding'     => 'yes',      // Round cash payments to whole CZK.
 			'qr_iban'           => '',         // IBAN for SPAYD QR payments.
 			'qr_message'        => 'ELKA Fashion',
@@ -99,6 +101,9 @@ class Elka_Pos_Settings {
 		}
 		if ( self::is( 'pay_card' ) ) {
 			$methods['card'] = self::get( 'card_label' ) ? self::get( 'card_label' ) : 'Kartou';
+		}
+		if ( self::is( 'pay_transfer' ) ) {
+			$methods['transfer'] = 'Převodem/dobírkou';
 		}
 		return $methods;
 	}

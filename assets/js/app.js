@@ -1178,6 +1178,9 @@ async function openPayment() {
     } else if (st.method === 'card') {
       right = `<div class="card-note">Na terminálu SumUp zadejte<b>${money(t.total)}</b>a nechte zákaznici zaplatit.</div>
         <p style="color:var(--muted);text-align:center;margin:0">Prodej dokončete, až terminál potvrdí platbu.</p>`;
+    } else if (st.method === 'transfer') {
+      right = `<div class="card-note">Zákaznice zaplatí později<b>${money(t.total)}</b>převodem nebo na dobírku.</div>
+        <p style="color:var(--muted);text-align:center;margin:0">Objednávka se uloží jako nezaplacená. Po přijetí platby ji v administraci označte jako dokončenou.</p>`;
     }
     const canFinish = !st.busy && (st.method !== 'cash' || !tendered || change >= 0) && !(st.method === 'qr' && !(S.config.qr && S.config.qr.iban));
     m.body(`<div class="pay" style="margin:-20px -24px">
@@ -1186,7 +1189,7 @@ async function openPayment() {
         <div class="amount">${money(t.total)}</div>
         ${t.rounding ? `<div class="rounded">Zaokrouhleno z ${money(round2(t.total - t.rounding))}</div>` : ''}
         ${t.discountTotal > 0 ? `<div class="rounded">Ušetřeno ${money(t.discountTotal)}</div>` : ''}
-        <div class="pay-methods">${methods.map(([id, label], i) => `<button class="method ${st.method === id ? 'on' : ''}" data-method="${id}">${icon(id === 'cash' ? 'cash' : id === 'qr' ? 'qr' : 'card', 26)} ${esc(label)}<kbd>${i + 1}</kbd></button>`).join('')}</div>
+        <div class="pay-methods">${methods.map(([id, label], i) => `<button class="method ${st.method === id ? 'on' : ''}" data-method="${id}">${icon({ cash: 'cash', qr: 'qr', transfer: 'truck' }[id] || 'card', 26)} ${esc(label)}<kbd>${i + 1}</kbd></button>`).join('')}</div>
         <div style="margin-top:auto;font-size:14px;color:var(--muted)">
           ${S.cart.customer ? `${icon('user', 16)} ${esc(S.cart.customer.name || S.cart.customer.email)}${S.cart.customer.klub ? ` · ${coin(16)} +${num(t.points)} b.` : ''}` : 'Prodej bez zákaznice (host)'}
           ${!S.online ? `<div style="margin-top:8px;color:var(--ruze)">${icon('wifiOff', 16)} Offline – prodej se uloží a odešle později.</div>` : ''}
@@ -1294,7 +1297,7 @@ function localReceipt(payload, t) {
     fees: t.rounding ? [{ name: 'Zaokrouhlení', amount: t.rounding }] : [],
     taxes: t.vat.filter((v) => v.rate).map((v) => ({ label: `DPH ${v.rate} %`, rate: v.rate, base: v.base, tax: v.tax })),
     total: t.total,
-    payment: { method: payload.payment.method, label: S.config.payments[payload.payment.method], tendered: payload.payment.tendered, change: payload.payment.method === 'cash' ? Math.max(0, round2(payload.payment.tendered - t.total)) : 0 },
+    payment: { method: payload.payment.method, label: S.config.payments[payload.payment.method], tendered: payload.payment.tendered, change: payload.payment.method === 'cash' ? Math.max(0, round2(payload.payment.tendered - t.total)) : 0, unpaid: payload.payment.method === 'transfer' },
     klub: c && c.klub ? { card: c.klub.card, earned: 0, pending: t.points, balance: null } : null,
     eet: S.config.eet && S.config.eet.enabled ? { status: 'pending', unit: S.config.eet.unitId, register: S.config.store.registerId, porad: payload.localNumber } : null,
   };
@@ -1359,7 +1362,7 @@ function showDone(r, offline) {
       <div class="big">${money(r.total)}</div>
       <div style="color:var(--muted)">${esc(r.payment.label || '')}</div>
       ${r.payment.method === 'cash' && r.payment.change > 0 ? `<div class="changebox">Vrátit <b>${money(r.payment.change)}</b></div>` : ''}
-      ${r.klub ? `<div class="points" style="height:38px;font-size:15px">${coin(28)} ${r.klub.earned ? `+${num(r.klub.earned)} bodů · stav ${num(r.klub.balance)}` : `+${num(r.klub.pending || 0)} bodů se připíše po synchronizaci`}</div>` : ''}
+      ${r.klub ? `<div class="points" style="height:38px;font-size:15px">${coin(28)} ${r.klub.earned ? `+${num(r.klub.earned)} bodů · stav ${num(r.klub.balance)}` : `+${num(r.klub.pending || 0)} bodů se připíše ${r.payment.unpaid ? 'po zaplacení' : 'po synchronizaci'}`}</div>` : ''}
       ${offline ? '<div class="info-box" style="margin:6px 0 0;text-align:left">Prodej se odešle do e-shopu (sklad, ELKA Klub, EET) automaticky, jakmile bude pokladna online.</div>' : ''}
       ${!offline && r.eet && r.eet.status === 'pending' ? '<div class="tag warn">EET se odešle dodatečně</div>' : ''}
       ${!offline && r.eet && r.eet.status === 'error' ? `<div class="tag err" title="${esc(r.eet.error)}">EET: chyba – zkontrolujte v Prodejích</div>` : ''}
@@ -1414,6 +1417,7 @@ function openOrders() {
   const statusTag = (o) => {
     if (o.status === 'refunded') return '<span class="tag err">vráceno</span>';
     if (o.refunded > 0) return '<span class="tag warn">částečně vráceno</span>';
+    if (o.unpaid) return '<span class="tag warn">nezaplaceno</span>';
     return '';
   };
   const eetTag = (s) => ({ pending: '<span class="tag warn">EET čeká</span>', error: '<span class="tag err">EET chyba</span>', sent: '<span class="tag ok">EET</span>', verify: '<span class="tag">EET test</span>' }[s] || '');
@@ -1463,7 +1467,7 @@ function openOrders() {
     }
     const eet = d.eet && d.eet.status !== 'off' ? `<div style="margin-top:14px;font-size:14px">${eetTag(d.eet.status)} ${d.eet.code ? `<span style="color:var(--muted);word-break:break-all">${esc(d.eet.code)}</span>` : ''} ${d.eet.error ? `<span style="color:var(--ruze)">${esc(d.eet.error)}</span>` : ''}
       ${['pending', 'error'].includes(d.eet.status) ? '<button class="btn sm ghost" data-eet-retry style="margin-left:8px">Odeslat znovu</button>' : ''}</div>` : '';
-    const canRefund = d.items.some((i) => i.refundable > 0);
+    const canRefund = !d.payment.unpaid && d.items.some((i) => i.refundable > 0);
     return `<div class="detail-head"><h3>#${esc(d.number)}</h3>${statusTagFromReceipt(d)}<span style="color:var(--muted)">${fmtDate(d.date)} · ${esc(d.payment.label || '')}${d.localNumber ? ' · ' + esc(d.localNumber) : ''}</span></div>
       ${d.customer && (d.customer.name || d.customer.email) ? `<div style="margin-bottom:12px">${icon('user', 16)} ${esc(d.customer.name || '')} ${d.customer.email ? `<span style="color:var(--muted)">${esc(d.customer.email)}</span>` : ''} ${d.klub ? `<span class="tag klub" style="margin-left:6px">${coin(16)} ${num(d.klub.balance)} b.</span>` : ''}</div>` : ''}
       ${itemsTable(d)}
@@ -1478,7 +1482,7 @@ function openOrders() {
       </div>`;
   };
 
-  const statusTagFromReceipt = (d) => (d.status === 'refunded' ? '<span class="tag err">vráceno</span>' : d.refunded > 0 ? '<span class="tag warn">částečně vráceno</span>' : '<span class="tag ok">zaplaceno</span>');
+  const statusTagFromReceipt = (d) => (d.status === 'refunded' ? '<span class="tag err">vráceno</span>' : d.refunded > 0 ? '<span class="tag warn">částečně vráceno</span>' : d.payment.unpaid ? '<span class="tag warn">nezaplaceno</span>' : '<span class="tag ok">zaplaceno</span>');
 
   const itemsTable = (r) => `<table class="table"><thead><tr><th>POLOŽKA</th><th class="num">KS</th><th class="num">CENA/KS</th><th class="num">SLEVA</th><th class="num">CELKEM</th></tr></thead><tbody>
       ${r.items.map((i) => `<tr><td>${esc(i.meta && i.meta.length ? i.name.split(' - ')[0] : i.name)}${i.meta && i.meta.length ? `<br><small>${i.meta.map(esc).join(' · ')}</small>` : ''}${i.refundable !== undefined && i.refundable < i.qty ? `<br><small style="color:var(--ruze)">vráceno ${i.qty - i.refundable} ks</small>` : ''}</td>
@@ -1487,6 +1491,16 @@ function openOrders() {
       ${(r.fees || []).map((f) => `<tr><td colspan="4">${esc(f.name)}</td><td class="num">${money(f.amount)}</td></tr>`).join('')}
       <tr><td colspan="4" style="letter-spacing:.14em;font-size:13px">CELKEM</td><td class="num" style="font-family:var(--serif);font-size:22px">${money(r.total)}</td></tr>
     </tbody></table>`;
+
+  const refundMethods = () => {
+    const all = Object.keys(S.config.payments);
+    return all.includes('qr') ? all.filter((k) => k !== 'transfer') : all;
+  };
+  const refundDefault = (paidBy) => {
+    const list = refundMethods();
+    if (list.includes(paidBy)) return paidBy;
+    return paidBy === 'transfer' && list.includes('qr') ? 'qr' : list[0];
+  };
 
   const refundHtml = () => {
     const d = st.detail;
@@ -1501,7 +1515,7 @@ function openOrders() {
       </tbody></table>
       <div class="row" style="margin-top:18px">
         <div class="field"><label>Důvod</label><div style="display:flex;gap:8px;flex-wrap:wrap">${['Nesedí velikost', 'Nelíbí se', 'Vada zboží', 'Jiný důvod'].map((r) => `<button class="toggle ${f.reason === r ? 'on' : ''}" data-reason="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>
-        <div class="field"><label>Způsob vrácení peněz</label><div class="seg">${Object.entries(S.config.payments).map(([k, l]) => `<button class="${f.method === k ? 'on' : ''}" data-rmethod="${k}">${esc(k === 'card' ? 'Na kartu' : k === 'qr' ? 'Převodem' : 'Hotově')}</button>`).join('')}</div></div>
+        <div class="field"><label>Způsob vrácení peněz</label><div class="seg">${refundMethods().map((k) => `<button class="${f.method === k ? 'on' : ''}" data-rmethod="${k}">${esc(k === 'card' ? 'Na kartu' : k === 'cash' ? 'Hotově' : 'Převodem')}</button>`).join('')}</div></div>
       </div>
       <label class="check" style="max-width:460px"><input type="checkbox" id="rf-restock" ${f.restock ? 'checked' : ''}><span><b>Vrátit zboží na sklad</b><small>Odškrtněte u vadného zboží.</small></span></label>
       ${f.method === 'card' ? '<div class="info-box" style="margin-top:12px">Vrácení na kartu proveďte v aplikaci SumUp (Historie transakcí → Vrátit).</div>' : ''}
@@ -1574,7 +1588,7 @@ function openOrders() {
     }
     if (t.closest('[data-refund]') && d) {
       if (!S.online) { toast('Vratky lze zpracovat jen online.', 'err'); return; }
-      st.refund = { qty: {}, reason: 'Nesedí velikost', method: d.payment.method && S.config.payments[d.payment.method] ? d.payment.method : Object.keys(S.config.payments)[0], restock: true, busy: false, error: '' };
+      st.refund = { qty: {}, reason: 'Nesedí velikost', method: refundDefault(d.payment.method), restock: true, busy: false, error: '' };
       if (d.items.length === 1 && d.items[0].refundable === 1) st.refund.qty[d.items[0].itemId] = 1;
       m.$('#or-detail').innerHTML = detailHtml();
       return;

@@ -3,7 +3,7 @@
  * Plugin Name:       ELKA Pokladna
  * Plugin URI:        https://elkafashion.cz
  * Description:       Moderní pokladna (POS) pro prodejnu ELKA Fashion – produkty a velikosti, zákaznice a ELKA Klub, slevy a kupóny, vratky, tisk účtenek 80 mm, e-mailové doklady, offline režim a EET 2.0.
- * Version:           1.0.5
+ * Version:           1.1.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Requires Plugins:  woocommerce
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ELKA_POS_VERSION', '1.0.5' );
+define( 'ELKA_POS_VERSION', '1.1.0' );
 define( 'ELKA_POS_FILE', __FILE__ );
 define( 'ELKA_POS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ELKA_POS_URL', plugin_dir_url( __FILE__ ) );

@@ -53,7 +53,13 @@ class Elka_Pos_Orders {
 			'cash' => 'Hotově',
 			'qr'   => 'QR platba',
 			'card' => Elka_Pos_Settings::get( 'card_label' ) ? Elka_Pos_Settings::get( 'card_label' ) : 'Kartou',
+			'transfer' => 'Převodem/dobírkou',
 		);
+	}
+
+	/** Transfer / cash-on-delivery sale whose money has not arrived yet. */
+	public static function is_unpaid( $order ) {
+		return 'transfer' === $order->get_meta( '_elka_pos_payment' ) && ! $order->get_date_paid();
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -318,7 +324,10 @@ class Elka_Pos_Orders {
 		$tendered = isset( $p['payment']['tendered'] ) ? (float) $p['payment']['tendered'] : 0;
 		$order->set_payment_method( 'elka_pos_' . $method );
 		$order->set_payment_method_title( $methods[ $method ] );
-		$order->set_date_paid( $when && $when < time() + 300 ? $when : time() );
+		// Transfer / cash on delivery is paid later: WooCommerce sets the date when the order is completed.
+		if ( 'transfer' !== $method ) {
+			$order->set_date_paid( $when && $when < time() + 300 ? $when : time() );
+		}
 		$order->update_meta_data( '_elka_pos_uuid', $uuid );
 		$order->update_meta_data( '_elka_pos_payment', $method );
 		$order->update_meta_data( '_elka_pos_register', Elka_Pos_Settings::get( 'register_id' ) );
@@ -341,8 +350,17 @@ class Elka_Pos_Orders {
 		}
 		$order->save();
 
-		$status = Elka_Pos_Settings::get( 'order_status' );
-		$order->update_status( in_array( $status, array( 'completed', 'processing' ), true ) ? $status : 'completed', 'Prodej na pokladně ELKA (' . $methods[ $method ] . ').' );
+		if ( 'transfer' === $method ) {
+			$status = 'processing' === Elka_Pos_Settings::get( 'transfer_status' ) ? 'processing' : 'on-hold';
+		} else {
+			$status = 'processing' === Elka_Pos_Settings::get( 'order_status' ) ? 'processing' : 'completed';
+		}
+		$order->update_status( $status, 'Prodej na pokladně ELKA (' . $methods[ $method ] . ').' );
+		// WooCommerce stamps "processing" orders as paid – this money has not arrived yet.
+		if ( 'transfer' === $method && $order->get_date_paid() ) {
+			$order->set_date_paid( null );
+			$order->save();
+		}
 
 		Elka_Pos_Klub::sync_order( $order->get_id() );
 
@@ -598,6 +616,9 @@ class Elka_Pos_Orders {
 	 * @return WC_Order_Refund|WP_Error
 	 */
 	public static function refund( $order, array $p ) {
+		if ( self::is_unpaid( $order ) ) {
+			return new WP_Error( 'elka_pos_refund_unpaid', 'Objednávka ještě není zaplacená – zrušte ji nebo upravte v administraci.', array( 'status' => 400 ) );
+		}
 		$line_items = array();
 		$amount     = 0.0;
 		$refundable = self::refundable_qty( $order );
@@ -810,6 +831,7 @@ class Elka_Pos_Orders {
 				'label'    => $order->get_payment_method_title(),
 				'tendered' => (float) $order->get_meta( '_elka_pos_tendered' ),
 				'change'   => (float) $order->get_meta( '_elka_pos_change' ),
+				'unpaid'   => self::is_unpaid( $order ),
 			),
 			'register'   => (string) $order->get_meta( '_elka_pos_register' ),
 			'emailed'    => (string) $order->get_meta( '_elka_pos_emailed' ),
@@ -876,6 +898,7 @@ class Elka_Pos_Orders {
 				'customer' => trim( $o->get_billing_first_name() . ' ' . $o->get_billing_last_name() ) ? trim( $o->get_billing_first_name() . ' ' . $o->get_billing_last_name() ) : $o->get_billing_email(),
 				'payment'  => $o->get_payment_method_title(),
 				'pos'      => self::is_pos_order( $o ),
+				'unpaid'   => self::is_unpaid( $o ),
 				'items'    => $o->get_item_count(),
 				'eet'      => Elka_Pos_Eet::status_for( $o )['status'],
 			);
@@ -895,7 +918,7 @@ class Elka_Pos_Orders {
 				'limit'        => -1,
 				'created_via'  => self::CREATED_VIA,
 				'date_created' => $date,
-				'status'       => array( 'wc-completed', 'wc-processing', 'wc-refunded' ),
+				'status'       => array( 'wc-completed', 'wc-processing', 'wc-refunded', 'wc-on-hold' ),
 			)
 		);
 		$sum = array(
@@ -907,9 +930,15 @@ class Elka_Pos_Orders {
 		);
 		foreach ( $orders as $o ) {
 			$m = (string) $o->get_meta( '_elka_pos_payment' );
+			if ( 'on-hold' === $o->get_status() && 'transfer' !== $m ) {
+				continue;
+			}
 			$sum['count']++;
-			$sum['total']    += (float) $o->get_total();
-			$sum['refunded'] += (float) $o->get_total_refunded();
+			// Money not received yet stays out of the day total; it is listed by method only.
+			if ( ! self::is_unpaid( $o ) ) {
+				$sum['total']    += (float) $o->get_total();
+				$sum['refunded'] += (float) $o->get_total_refunded();
+			}
 			if ( ! isset( $sum['byMethod'][ $m ] ) ) {
 				$sum['byMethod'][ $m ] = 0.0;
 			}

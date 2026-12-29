@@ -92,7 +92,7 @@ export function receiptHtml(r, opt = {}) {
       <div class="row small"><span>Vratka č. R${esc(f.id)}</span><span>Pokladna: ${esc(r.register || store.registerId)}</span></div><hr>
       <table>${(f.items || []).map((it) => `<tr class="it"><td><div class="nm">${esc(it.name)}</div><div class="mt">${it.qty} ks</div></td><td class="r">−${money(it.gross)}</td></tr>`).join('')}</table>
       <hr class="solid"><div class="total"><span>VRÁCENO</span><b>${money(f.payout || f.amount)}</b></div>
-      <div class="small">Způsob vrácení: ${esc(({ cash: 'hotově', card: 'na kartu', qr: 'převodem' })[f.method] || f.method)}${f.reason ? '<br>Důvod: ' + esc(f.reason.split(' · ')[0]) : ''}</div>
+      <div class="small">Způsob vrácení: ${esc(({ cash: 'hotově', card: 'na kartu', qr: 'převodem', transfer: 'převodem' })[f.method] || f.method)}${f.reason ? '<br>Důvod: ' + esc(f.reason.split(' · ')[0]) : ''}</div>
       ${eetBlock(f.eet, false)}
       <div style="margin-top:14px" class="small">Podpis zákazníka: ..................................</div>`;
   } else {
@@ -111,6 +111,7 @@ export function receiptHtml(r, opt = {}) {
       <hr class="solid">
       <div class="total"><span>CELKEM</span><b>${money(r.total)}</b></div>
       <div class="row small"><span>Platba: ${esc(r.payment?.label || '')}</span><span>${money(r.total)}</span></div>
+      ${r.payment?.unpaid ? '<div class="small"><b>NEZAPLACENO – k úhradě převodem nebo na dobírku</b></div>' : ''}
       ${r.payment && r.payment.tendered ? `<div class="row small"><span>Přijato</span><span>${money(r.payment.tendered)}</span></div><div class="row small"><span>Vráceno</span><span>${money(r.payment.change)}</span></div>` : ''}
       ${store.vatPayer && (r.taxes || []).length ? `<hr><table class="vat"><tr><th>Sazba DPH</th><th>Základ</th><th>DPH</th><th>Celkem</th></tr>${r.taxes.map((t) => `<tr><td>${num(t.rate, 0)} %</td><td class="r">${num(t.base, 2)}</td><td class="r">${num(t.tax, 2)}</td><td class="r">${num(t.base + t.tax, 2)}</td></tr>`).join('')}</table>` : ''}
       ${r.customer && (r.customer.name || r.customer.email) ? `<hr><div class="small">Zákazník: ${esc(r.customer.name || r.customer.email)}</div>` : ''}
